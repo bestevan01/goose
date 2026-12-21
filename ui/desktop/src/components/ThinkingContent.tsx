@@ -3,13 +3,29 @@ import MarkdownContent from './MarkdownContent';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from './ui/collapsible';
 import Expand from './ui/Expand';
 import { AppEvents } from '../constants/events';
+import {
+  getStreamingRenderCooldownMs,
+  useThrottledStreamingText,
+} from '../hooks/useThrottledStreamingText';
 import type { ShowThinking } from '../utils/settings';
 
 interface ThinkingContentProps {
   content: string;
+  isStreaming: boolean;
 }
 
-export default function ThinkingContent({ content }: ThinkingContentProps) {
+// Mounted only while the block is expanded, so a collapsed block parses nothing.
+function ThinkingMarkdown({ content, isStreaming }: ThinkingContentProps) {
+  const markdownText = useThrottledStreamingText(
+    content,
+    isStreaming,
+    getStreamingRenderCooldownMs(content.length)
+  );
+
+  return <MarkdownContent content={markdownText} />;
+}
+
+export default function ThinkingContent({ content, isStreaming }: ThinkingContentProps) {
   const [showThinking, setShowThinking] = useState<ShowThinking | null>(null);
   const [manualToggle, setManualToggle] = useState<boolean | null>(null);
 
@@ -41,7 +57,7 @@ export default function ThinkingContent({ content }: ThinkingContentProps) {
       </CollapsibleTrigger>
       <CollapsibleContent>
         <div className="mt-1 ml-[18px] text-xs text-text-secondary italic">
-          <MarkdownContent content={content} />
+          <ThinkingMarkdown content={content} isStreaming={isStreaming} />
         </div>
       </CollapsibleContent>
     </Collapsible>

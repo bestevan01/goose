@@ -1,8 +1,9 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import GooseMessage from './GooseMessage';
 import { AppEvents } from '../constants/events';
+import { STREAMING_RENDER_COOLDOWN_MS } from '../hooks/useThrottledStreamingText';
 import { IntlTestWrapper } from '../i18n/test-utils';
 import type { Message, MessageContent } from '../types/message';
 import type { ShowThinking } from '../utils/settings';
@@ -96,5 +97,46 @@ describe('GooseMessage thinking block', () => {
     window.dispatchEvent(new CustomEvent(AppEvents.SHOW_THINKING_CHANGED));
 
     await waitFor(() => expect(queryThinking()).not.toBeInTheDocument());
+  });
+
+  it('coalesces streamed thinking chunks while the block is open', async () => {
+    await setShowThinking('always');
+    const chunk = (thinkingText: string): MessageContent => ({
+      ...thinking,
+      thinking: thinkingText,
+    });
+    const { rerender } = renderMessage([chunk('one')], true);
+    expect(await screen.findByText('one')).toBeInTheDocument();
+
+    // Let the cooldown started by the first render end before timers are faked.
+    await act(
+      () => new Promise((resolve) => setTimeout(resolve, STREAMING_RENDER_COOLDOWN_MS * 2))
+    );
+
+    vi.useFakeTimers();
+    try {
+      rerender(messageElement([chunk('one two')], true));
+      expect(screen.getByText('one two')).toBeInTheDocument();
+
+      rerender(messageElement([chunk('one two three')], true));
+      rerender(messageElement([chunk('one two three four')], true));
+      expect(screen.queryByText('one two three four')).not.toBeInTheDocument();
+
+      act(() => vi.advanceTimersByTime(STREAMING_RENDER_COOLDOWN_MS));
+      expect(screen.getByText('one two three four')).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('shows the full thinking text as soon as streaming ends', async () => {
+    await setShowThinking('always');
+    const { rerender } = renderMessage([{ ...thinking, thinking: 'one' }], true);
+    expect(await screen.findByText('one')).toBeInTheDocument();
+
+    rerender(messageElement([{ ...thinking, thinking: 'one two' }], true));
+    rerender(messageElement([{ ...thinking, thinking: 'one two three' }], false));
+
+    expect(screen.getByText('one two three')).toBeInTheDocument();
   });
 });

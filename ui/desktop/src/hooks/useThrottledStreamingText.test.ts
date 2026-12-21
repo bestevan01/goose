@@ -42,6 +42,23 @@ describe('useThrottledStreamingText', () => {
     expect(result.current).toBe('first second');
   });
 
+  it('keeps the cooldown when a chunk arrives in the same commit as a published update', () => {
+    const { result, rerender } = renderHook(
+      ({ content }) => useThrottledStreamingText(content, true),
+      { initialProps: { content: 'one' } }
+    );
+    rerender({ content: 'one two' });
+
+    act(() => {
+      vi.advanceTimersByTime(STREAMING_RENDER_COOLDOWN_MS);
+      rerender({ content: 'one two three' });
+    });
+    expect(result.current).toBe('one two');
+
+    act(() => vi.advanceTimersByTime(STREAMING_RENDER_COOLDOWN_MS));
+    expect(result.current).toBe('one two three');
+  });
+
   it('uses a longer cooldown when requested', () => {
     const longerCooldownMs = 250;
     const { result, rerender } = renderHook(

@@ -24,7 +24,7 @@ import { getTextDirection } from '../utils/textDirection';
 import { cn } from '../utils';
 import type { ToolRenderState } from './messageRowContext';
 import {
-  STREAMING_RENDER_COOLDOWN_MS,
+  getStreamingRenderCooldownMs,
   useThrottledStreamingText,
 } from '../hooks/useThrottledStreamingText';
 
@@ -34,9 +34,6 @@ const OUTPUT_TOKEN_LIMIT_NOTICES: Record<OutputTokenLimitKind, string> = {
   reasoning:
     "Reasoning used the model's output-token budget before producing an answer. Resend your message or run /compact to continue.",
 };
-
-const MAX_STREAMING_MARKDOWN_LENGTH = 16_000;
-const LARGE_STREAMING_RENDER_COOLDOWN_MS = 250;
 
 interface GooseMessageProps {
   sessionId: string;
@@ -78,14 +75,10 @@ function GooseMessage({
   const toolRequests = getToolRequests(message);
   const shouldThrottleStreamingText =
     isStreaming && displayText.length > 0 && toolRequests.length === 0 && imagePaths.length === 0;
-  const streamingRenderCooldownMs =
-    displayText.length > MAX_STREAMING_MARKDOWN_LENGTH
-      ? LARGE_STREAMING_RENDER_COOLDOWN_MS
-      : STREAMING_RENDER_COOLDOWN_MS;
   const markdownText = useThrottledStreamingText(
     displayText,
     shouldThrottleStreamingText,
-    streamingRenderCooldownMs
+    getStreamingRenderCooldownMs(displayText.length)
   );
   const toolConfirmationContent = getToolConfirmationContent(message);
   const messageDir = useMemo(() => getTextDirection(displayText) ?? undefined, [displayText]);
@@ -111,7 +104,7 @@ function GooseMessage({
       <div className="flex flex-col w-full min-w-0">
         {thinkingContent && (
           <div className="group">
-            <ThinkingContent content={thinkingContent} />
+            <ThinkingContent content={thinkingContent} isStreaming={isStreaming} />
             {!displayText.trim() && imagePaths.length === 0 && toolRequests.length === 0 && (
               <div className="relative flex items-center justify-between">
                 <div
