@@ -496,4 +496,69 @@ for the result.`;
       });
     });
   });
+
+  describe('streaming', () => {
+    const section = (n: number) => `## Step ${n}
+
+Compare **both** options for \`load(${n})\` with 한글 text.
+
+1. first item
+
+   \`\`\`ts
+   const a = ${n};
+
+   const b = a;
+   \`\`\`
+
+2. second item
+
+   continued paragraph
+
+- [ ] task
+
+> quote ${n}
+
+| a | b |
+| - | - |
+| ${n} | 2 |
+
+~~~text
+\`\`\`
+
+# not a heading
+~~~
+
+$$
+x_${n} = 1
+
+y = 2
+$$
+
+<div>shown as code</div>
+
+Last paragraph of the step.
+
+`;
+    const content = Array.from({ length: 12 }, (_, n) => section(n)).join('');
+
+    it('renders the same markup as the finished text', () => {
+      const streaming = renderWithIntl(<MarkdownContent content={content} isStreaming />);
+      const finished = renderWithIntl(<MarkdownContent content={content} />);
+
+      const markup = (container: HTMLElement) => container.innerHTML.replace(/>\s+</g, '><');
+      expect(markup(streaming.container)).toBe(markup(finished.container));
+    });
+
+    it('keeps finished blocks mounted while text is appended', () => {
+      const { container, rerender } = renderWithIntl(
+        <MarkdownContent content={content} isStreaming />
+      );
+      const firstHeading = container.querySelector('h2');
+
+      rerender(<MarkdownContent content={`${content}More text`} isStreaming />);
+
+      expect(container.querySelector('h2')).toBe(firstHeading);
+      expect(screen.getByText('More text')).toBeInTheDocument();
+    });
+  });
 });

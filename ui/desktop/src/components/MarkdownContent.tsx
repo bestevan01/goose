@@ -29,6 +29,7 @@ const customOneDarkTheme = {
 import { Check, Copy } from './icons';
 import { wrapHTMLInCodeBlock } from '../utils/htmlSecurity';
 import { BLOCKED_PROTOCOLS } from '../utils/urlSecurity';
+import { splitStreamingMarkdown } from '../utils/streamingMarkdown';
 import { getTextDirection } from '../utils/textDirection';
 import { defineMessages, useIntl } from '../i18n';
 
@@ -54,6 +55,7 @@ interface CodeProps extends React.ClassAttributes<HTMLElement>, React.HTMLAttrib
 interface MarkdownContentProps {
   content: string;
   className?: string;
+  isStreaming?: boolean;
 }
 
 // Minimal hast node shape; avoids importing @types/hast just for this plugin.
@@ -267,10 +269,7 @@ const customUrlTransform = (url: string): string => {
   return url;
 };
 
-const MarkdownContent = memo(function MarkdownContent({
-  content,
-  className = '',
-}: MarkdownContentProps) {
+const MarkdownBlock = memo(function MarkdownBlock({ content }: { content: string }) {
   const intl = useIntl();
   const processedContent = useMemo(() => {
     try {
@@ -299,6 +298,56 @@ const MarkdownContent = memo(function MarkdownContent({
   );
 
   return (
+    <ReactMarkdown
+      urlTransform={customUrlTransform}
+      remarkPlugins={[remarkGfm, remarkBreaks, [remarkMath, { singleDollarTextMath: false }]]}
+      rehypePlugins={[
+        [
+          rehypeKatex,
+          {
+            throwOnError: false,
+            errorColor: '#cc0000',
+            strict: false,
+          },
+        ],
+        rehypePerBlockDirection,
+      ]}
+      components={{
+        a: (props) => {
+          return (
+            <a
+              {...props}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (!props.href) return;
+
+                void handleOpenExternal(props.href);
+              }}
+            />
+          );
+        },
+        code: MarkdownCode,
+      }}
+    >
+      {processedContent}
+    </ReactMarkdown>
+  );
+});
+
+const MarkdownContent = memo(function MarkdownContent({
+  content,
+  className = '',
+  isStreaming = false,
+}: MarkdownContentProps) {
+  const blocks = useMemo(
+    () => (isStreaming ? splitStreamingMarkdown(content) : [content]),
+    [content, isStreaming]
+  );
+
+  return (
     <div
       className={`w-full overflow-x-hidden prose prose-sm text-start text-text-primary dark:prose-invert max-w-full word-break font-sans
         prose-pre:p-0 prose-pre:m-0 !p-0
@@ -317,42 +366,9 @@ const MarkdownContent = memo(function MarkdownContent({
         prose-ul:mt-0 prose-ul:mb-3 prose-ul:font-sans
         prose-li:m-0 prose-li:font-sans ${className}`}
     >
-      <ReactMarkdown
-        urlTransform={customUrlTransform}
-        remarkPlugins={[remarkGfm, remarkBreaks, [remarkMath, { singleDollarTextMath: false }]]}
-        rehypePlugins={[
-          [
-            rehypeKatex,
-            {
-              throwOnError: false,
-              errorColor: '#cc0000',
-              strict: false,
-            },
-          ],
-          rehypePerBlockDirection,
-        ]}
-        components={{
-          a: (props) => {
-            return (
-              <a
-                {...props}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  if (!props.href) return;
-
-                  void handleOpenExternal(props.href);
-                }}
-              />
-            );
-          },
-          code: MarkdownCode,
-        }}
-      >
-        {processedContent}
-      </ReactMarkdown>
+      {blocks.map((block, index) => (
+        <MarkdownBlock key={index} content={block} />
+      ))}
     </div>
   );
 });

@@ -7,6 +7,7 @@ import {
   getStreamingRenderCooldownMs,
   useThrottledStreamingText,
 } from '../hooks/useThrottledStreamingText';
+import { splitStreamingMarkdown } from '../utils/streamingMarkdown';
 import type { ShowThinking } from '../utils/settings';
 
 interface ThinkingContentProps {
@@ -14,15 +15,17 @@ interface ThinkingContentProps {
   isStreaming: boolean;
 }
 
+// Only the last block is parsed again, so only its length makes a render slow.
+function getThinkingCooldownMs(renderedText: string): number {
+  const lastBlock = splitStreamingMarkdown(renderedText).at(-1) ?? '';
+  return getStreamingRenderCooldownMs(lastBlock.length);
+}
+
 // Mounted only while the block is expanded, so a collapsed block parses nothing.
 function ThinkingMarkdown({ content, isStreaming }: ThinkingContentProps) {
-  const markdownText = useThrottledStreamingText(
-    content,
-    isStreaming,
-    getStreamingRenderCooldownMs(content.length)
-  );
+  const markdownText = useThrottledStreamingText(content, isStreaming, getThinkingCooldownMs);
 
-  return <MarkdownContent content={markdownText} />;
+  return <MarkdownContent content={markdownText} isStreaming={isStreaming} />;
 }
 
 export default function ThinkingContent({ content, isStreaming }: ThinkingContentProps) {

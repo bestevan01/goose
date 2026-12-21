@@ -13,7 +13,7 @@ export function getStreamingRenderCooldownMs(contentLength: number): number {
 export function useThrottledStreamingText(
   content: string,
   enabled: boolean,
-  cooldownMs = STREAMING_RENDER_COOLDOWN_MS
+  cooldown: number | ((renderedText: string) => number) = STREAMING_RENDER_COOLDOWN_MS
 ): string {
   const [renderedText, setRenderedText] = useState(content);
   const renderedTextRef = useRef(content);
@@ -43,6 +43,7 @@ export function useThrottledStreamingText(
     if (!enabled) return;
 
     isCoolingDownRef.current = true;
+    const cooldownMs = typeof cooldown === 'function' ? cooldown(renderedText) : cooldown;
     const cooldownTimer = window.setTimeout(() => {
       const latestText = latestTextRef.current;
       if (latestText === renderedTextRef.current) {
@@ -54,7 +55,7 @@ export function useThrottledStreamingText(
     }, cooldownMs);
 
     return () => window.clearTimeout(cooldownTimer);
-  }, [cooldownMs, enabled, renderedText]);
+  }, [cooldown, enabled, renderedText]);
 
   return enabled ? renderedText : content;
 }
