@@ -3,11 +3,7 @@ import MarkdownContent from './MarkdownContent';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from './ui/collapsible';
 import Expand from './ui/Expand';
 import { AppEvents } from '../constants/events';
-import {
-  getStreamingRenderCooldownMs,
-  useThrottledStreamingText,
-} from '../hooks/useThrottledStreamingText';
-import { splitStreamingMarkdown } from '../utils/streamingMarkdown';
+import { useThrottledStreamingText } from '../hooks/useThrottledStreamingText';
 import type { ShowThinking } from '../utils/settings';
 
 interface ThinkingContentProps {
@@ -15,15 +11,9 @@ interface ThinkingContentProps {
   isStreaming: boolean;
 }
 
-// Only the last block is parsed again, so only its length makes a render slow.
-function getThinkingCooldownMs(renderedText: string): number {
-  const lastBlock = splitStreamingMarkdown(renderedText).at(-1) ?? '';
-  return getStreamingRenderCooldownMs(lastBlock.length);
-}
-
 // Mounted only while the block is expanded, so a collapsed block parses nothing.
 function ThinkingMarkdown({ content, isStreaming }: ThinkingContentProps) {
-  const markdownText = useThrottledStreamingText(content, isStreaming, getThinkingCooldownMs);
+  const markdownText = useThrottledStreamingText(content, isStreaming);
 
   return <MarkdownContent content={markdownText} isStreaming={isStreaming} />;
 }

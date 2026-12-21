@@ -23,10 +23,7 @@ import MessageUsageStats from './MessageUsageStats';
 import { getTextDirection } from '../utils/textDirection';
 import { cn } from '../utils';
 import type { ToolRenderState } from './messageRowContext';
-import {
-  getStreamingRenderCooldownMs,
-  useThrottledStreamingText,
-} from '../hooks/useThrottledStreamingText';
+import { useThrottledStreamingText } from '../hooks/useThrottledStreamingText';
 
 const OUTPUT_TOKEN_LIMIT_NOTICES: Record<OutputTokenLimitKind, string> = {
   partial: "Response reached the model's output-token limit and may be incomplete.",
@@ -75,11 +72,7 @@ function GooseMessage({
   const toolRequests = getToolRequests(message);
   const shouldThrottleStreamingText =
     isStreaming && displayText.length > 0 && toolRequests.length === 0 && imagePaths.length === 0;
-  const markdownText = useThrottledStreamingText(
-    displayText,
-    shouldThrottleStreamingText,
-    getStreamingRenderCooldownMs(displayText.length)
-  );
+  const markdownText = useThrottledStreamingText(displayText, shouldThrottleStreamingText);
   const toolConfirmationContent = getToolConfirmationContent(message);
   const messageDir = useMemo(() => getTextDirection(displayText) ?? undefined, [displayText]);
   const elicitationContent = getElicitationContent(message);
@@ -133,7 +126,7 @@ function GooseMessage({
           <div className="flex flex-col group">
             {displayText.trim() && (
               <div ref={contentRef} className="agent-message-bubble w-full" dir={messageDir}>
-                <MarkdownContent content={markdownText} />
+                <MarkdownContent content={markdownText} isStreaming={isStreaming} />
               </div>
             )}
 

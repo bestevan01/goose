@@ -549,6 +549,22 @@ Last paragraph of the step.
       expect(markup(streaming.container)).toBe(markup(finished.container));
     });
 
+    it('highlights a long code block the same way as the finished text', () => {
+      const code = 'const value = compute(1); // note\n'.repeat(200);
+      const longCode = `\`\`\`ts\n${code}\`\`\`\n`;
+      const streaming = renderWithIntl(<MarkdownContent content={longCode} isStreaming />);
+      const finished = renderWithIntl(<MarkdownContent content={longCode} />);
+      const coloredText = (container: HTMLElement) =>
+        Array.from(container.querySelectorAll<HTMLElement>('code span[style]'), (token) => [
+          token.textContent,
+          token.style.color,
+        ]);
+
+      expect(streaming.container.querySelector('code')?.textContent).toBe(code.trimEnd());
+      expect(coloredText(streaming.container).length).toBeGreaterThan(200);
+      expect(coloredText(streaming.container)).toEqual(coloredText(finished.container));
+    });
+
     it('keeps finished blocks mounted while text is appended', () => {
       const { container, rerender } = renderWithIntl(
         <MarkdownContent content={content} isStreaming />

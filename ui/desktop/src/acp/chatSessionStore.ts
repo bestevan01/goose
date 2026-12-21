@@ -46,6 +46,8 @@ interface StoreEntry extends AcpChatSessionSnapshot {
   lastSnapshot?: AcpChatSessionSnapshot;
 }
 
+const STREAMING_FRAME_MS = 16;
+
 const initialTokenState: TokenState = {
   inputTokens: 0,
   outputTokens: 0,
@@ -601,9 +603,38 @@ export function useAcpChatSessionSnapshot(sessionId: string): AcpChatSessionSnap
       snapshot: acpChatSessionStoreInternal.getSnapshot(sessionId),
     });
 
-    return acpChatSessionStoreInternal.subscribe(sessionId, (snapshot) => {
+    let published: AcpChatSessionSnapshot | undefined;
+    let latest: AcpChatSessionSnapshot | undefined;
+    let frameTimer: number | undefined;
+
+    const publish = (snapshot: AcpChatSessionSnapshot) => {
+      published = snapshot;
       setSnapshotState({ sessionId, snapshot });
+      window.clearTimeout(frameTimer);
+      // Not requestAnimationFrame: it stops while the window is hidden.
+      frameTimer = window.setTimeout(() => {
+        frameTimer = undefined;
+        if (latest && latest !== published) {
+          publish(latest);
+        }
+      }, STREAMING_FRAME_MS);
+    };
+
+    const unsubscribe = acpChatSessionStoreInternal.subscribe(sessionId, (snapshot) => {
+      latest = snapshot;
+      if (
+        frameTimer === undefined ||
+        !published ||
+        !differsOnlyInMessageContent(published, snapshot)
+      ) {
+        publish(snapshot);
+      }
     });
+
+    return () => {
+      unsubscribe();
+      window.clearTimeout(frameTimer);
+    };
   }, [sessionId]);
 
   if (snapshotState.sessionId !== sessionId) {
@@ -611,6 +642,23 @@ export function useAcpChatSessionSnapshot(sessionId: string): AcpChatSessionSnap
   }
 
   return snapshotState.snapshot;
+}
+
+function differsOnlyInMessageContent(
+  previous: AcpChatSessionSnapshot,
+  next: AcpChatSessionSnapshot
+): boolean {
+  return (
+    previous.messages.length === next.messages.length &&
+    previous.notifications.length === next.notifications.length &&
+    previous.session === next.session &&
+    previous.progressMessage === next.progressMessage &&
+    previous.chatState === next.chatState &&
+    previous.sessionLoadError === next.sessionLoadError &&
+    previous.activePromptAttemptId === next.activePromptAttemptId &&
+    previous.activeRunId === next.activeRunId &&
+    previous.pendingCancelPromptAttemptId === next.pendingCancelPromptAttemptId
+  );
 }
 
 function storeFromInternal(store: AcpChatSessionStoreInternal): AcpChatSessionStore {

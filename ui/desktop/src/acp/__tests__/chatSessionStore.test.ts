@@ -3,7 +3,7 @@ import type {
   SessionNotification,
 } from '@agentclientprotocol/sdk/unstable';
 import { act, renderHook } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Message } from '../../types/message';
 import { ChatState } from '../../types/chatState';
 import type { Session } from '../../types/session';
@@ -848,5 +848,37 @@ describe('useAcpChatSessionSnapshot', () => {
     });
 
     expect(result.current?.messages).toEqual([nextMessage]);
+  });
+
+  it('renders chunks of one frame together and other changes at once', () => {
+    vi.useFakeTimers();
+    try {
+      const { result } = renderHook(() => useAcpChatSessionSnapshot(sessionId));
+      const setText = (text: string) =>
+        act(() => {
+          acpChatSessionActions.setMessages(sessionId, [message('message-1', text)]);
+        });
+      const shownText = () => {
+        const content = result.current?.messages[0].content[0];
+        return content?.type === 'text' ? content.text : undefined;
+      };
+
+      setText('one');
+      setText('one two');
+      setText('one two three');
+      expect(shownText()).toBe('one');
+
+      act(() => vi.advanceTimersByTime(16));
+      expect(shownText()).toBe('one two three');
+
+      setText('one two three four');
+      act(() => {
+        acpChatSessionActions.setChatState(sessionId, ChatState.Streaming);
+      });
+      expect(result.current?.chatState).toBe(ChatState.Streaming);
+      expect(shownText()).toBe('one two three four');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

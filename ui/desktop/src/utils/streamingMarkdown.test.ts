@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { splitStreamingMarkdown } from './streamingMarkdown';
+import { splitStreamingCode, splitStreamingMarkdown } from './streamingMarkdown';
 
 const paragraph = `${'word '.repeat(500)}\n\n`;
 
@@ -38,5 +38,19 @@ describe('splitStreamingMarkdown', () => {
       finished = blocks.slice(0, -1);
     }
     expect(finished.length).toBeGreaterThan(1);
+  });
+});
+
+describe('splitStreamingCode', () => {
+  it('splits only after line ends and keeps finished parts when code is appended', () => {
+    const code = 'const value = compute();\n'.repeat(400);
+    const parts = splitStreamingCode(code);
+
+    expect(parts.length).toBeGreaterThan(3);
+    expect(parts.join('')).toBe(code);
+    expect(parts.slice(0, -1).every((part) => part.endsWith('\n'))).toBe(true);
+    expect(splitStreamingCode(`${code}more();`).slice(0, parts.length - 1)).toEqual(
+      parts.slice(0, -1)
+    );
   });
 });

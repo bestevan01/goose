@@ -50,3 +50,24 @@ export function splitStreamingMarkdown(text: string): string[] {
   blocks.push(text.slice(blockStart));
   return blocks;
 }
+
+/**
+ * Splits growing code at line ends so that only the last part has to be highlighted again.
+ * A comment or string that spans two parts gets its final colors when the text is complete.
+ */
+export function splitStreamingCode(code: string): string[] {
+  const parts: string[] = [];
+  let partStart = 0;
+
+  for (
+    let lineEnd = code.indexOf('\n', MIN_BLOCK_LENGTH);
+    lineEnd !== -1;
+    lineEnd = code.indexOf('\n', partStart + MIN_BLOCK_LENGTH)
+  ) {
+    parts.push(code.slice(partStart, lineEnd + 1));
+    partStart = lineEnd + 1;
+  }
+
+  parts.push(code.slice(partStart));
+  return parts;
+}

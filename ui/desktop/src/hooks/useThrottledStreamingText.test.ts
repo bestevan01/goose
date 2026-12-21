@@ -59,19 +59,23 @@ describe('useThrottledStreamingText', () => {
     expect(result.current).toBe('one two three');
   });
 
-  it('uses a longer cooldown when requested', () => {
-    const longerCooldownMs = 250;
+  it('waits longer after an update that was slow to render', () => {
+    const slowRenderMs = 100;
     const { result, rerender } = renderHook(
-      ({ content }) => useThrottledStreamingText(content, true, longerCooldownMs),
+      ({ content }) => useThrottledStreamingText(content, true),
       { initialProps: { content: 'first' } }
     );
-
-    rerender({ content: 'first second' });
     act(() => vi.advanceTimersByTime(STREAMING_RENDER_COOLDOWN_MS));
-    expect(result.current).toBe('first');
+    const now = vi.spyOn(window.performance, 'now').mockReturnValueOnce(0).mockReturnValueOnce(100);
+    rerender({ content: 'slow' });
+    now.mockRestore();
 
-    act(() => vi.advanceTimersByTime(longerCooldownMs - STREAMING_RENDER_COOLDOWN_MS));
-    expect(result.current).toBe('first second');
+    rerender({ content: 'slow next' });
+    act(() => vi.advanceTimersByTime(slowRenderMs * 2 - 1));
+    expect(result.current).toBe('slow');
+
+    act(() => vi.advanceTimersByTime(1));
+    expect(result.current).toBe('slow next');
   });
 
   it('returns the latest content immediately when throttling is disabled', () => {

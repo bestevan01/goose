@@ -1,11 +1,20 @@
-import React, { useState, useEffect, useRef, memo, useMemo, useCallback } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  memo,
+} from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkBreaks from 'remark-breaks';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 import 'katex/dist/katex.min.css';
-import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
+import { Prism as SyntaxHighlighter, createElement } from 'react-syntax-highlighter';
 import { oneDark } from 'react-syntax-highlighter/dist/esm/styles/prism';
 // Improved oneDark theme for better comment contrast and readability
 const customOneDarkTheme = {
@@ -29,7 +38,7 @@ const customOneDarkTheme = {
 import { Check, Copy } from './icons';
 import { wrapHTMLInCodeBlock } from '../utils/htmlSecurity';
 import { BLOCKED_PROTOCOLS } from '../utils/urlSecurity';
-import { splitStreamingMarkdown } from '../utils/streamingMarkdown';
+import { splitStreamingCode, splitStreamingMarkdown } from '../utils/streamingMarkdown';
 import { getTextDirection } from '../utils/textDirection';
 import { defineMessages, useIntl } from '../i18n';
 
@@ -135,6 +144,58 @@ function rehypePerBlockDirection(): (tree: HastNode) => void {
   };
 }
 
+const StreamingContext = createContext(false);
+
+function ChildrenOnly({ children }: { children?: React.ReactNode }) {
+  return <>{children}</>;
+}
+
+type SyntaxNode = Parameters<typeof createElement>[0]['node'];
+
+const tokenPropsByClassName = new Map<string, object>();
+
+// The library's createElement goes through the whole theme for every token, which takes
+// about a second for a long code block. Tokens with the same classes get the same props.
+function renderToken(node: SyntaxNode, key: number): React.ReactNode {
+  if (node.type === 'text' || !node.tagName) return node.value;
+
+  const cacheKey = node.properties?.className?.join(' ') ?? '';
+  let tokenProps = tokenPropsByClassName.get(cacheKey);
+  if (!tokenProps) {
+    const element = createElement({
+      node: { ...node, children: [] },
+      stylesheet: customOneDarkTheme,
+      useInlineStyles: true,
+      key,
+    }) as React.ReactElement<{ children?: React.ReactNode }>;
+    const { children: _children, ...props } = element.props;
+    tokenProps = props;
+    tokenPropsByClassName.set(cacheKey, tokenProps);
+  }
+  return React.createElement(node.tagName, { ...tokenProps, key }, node.children?.map(renderToken));
+}
+
+const HighlightedCode = memo(function HighlightedCode({
+  language,
+  code,
+}: {
+  language: string;
+  code: string;
+}) {
+  return (
+    <SyntaxHighlighter
+      style={customOneDarkTheme}
+      language={language}
+      PreTag={ChildrenOnly}
+      CodeTag={ChildrenOnly}
+      wrapLines={false}
+      renderer={({ rows }) => rows.map(renderToken)}
+    >
+      {code}
+    </SyntaxHighlighter>
+  );
+});
+
 // Memoized CodeBlock component to prevent re-rendering when props haven't changed
 const CodeBlock = memo(function CodeBlock({
   language,
@@ -170,45 +231,11 @@ const CodeBlock = memo(function CodeBlock({
     };
   }, []);
 
-  // Memoize the SyntaxHighlighter component to prevent re-rendering
-  // Only re-render if language or children change
-  const memoizedSyntaxHighlighter = useMemo(() => {
-    // For very large code blocks, consider truncating or lazy loading
-    const isLargeCodeBlock = children.length > 10000; // 10KB threshold
-
-    if (isLargeCodeBlock) {
-      console.log(`Large code block detected (${children.length} chars), consider optimization`);
-    }
-
-    return (
-      <SyntaxHighlighter
-        style={customOneDarkTheme}
-        language={language}
-        PreTag="div"
-        customStyle={{
-          background: 'var(--code-block-background, #282c34)',
-          margin: 0,
-          width: '100%',
-          maxWidth: '100%',
-        }}
-        codeTagProps={{
-          style: {
-            whiteSpace: 'pre-wrap',
-            wordBreak: 'break-all',
-            overflowWrap: 'break-word',
-            fontFamily: 'var(--font-mono)',
-            fontSize: '14px',
-          },
-        }}
-        // Performance optimizations for SyntaxHighlighter
-        showLineNumbers={false} // Disable line numbers for better performance
-        wrapLines={false} // Disable line wrapping for better performance
-        lineProps={undefined} // Don't add extra props to each line
-      >
-        {children}
-      </SyntaxHighlighter>
-    );
-  }, [language, children]);
+  const isStreaming = useContext(StreamingContext);
+  const codeParts = useMemo(
+    () => (isStreaming ? splitStreamingCode(children) : [children]),
+    [children, isStreaming]
+  );
 
   return (
     <div className="relative group w-full" dir="ltr">
@@ -221,7 +248,37 @@ const CodeBlock = memo(function CodeBlock({
       >
         {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
       </button>
-      <div className="w-full overflow-x-auto">{memoizedSyntaxHighlighter}</div>
+      <div className="w-full overflow-x-auto">
+        <SyntaxHighlighter
+          style={customOneDarkTheme}
+          language="text"
+          PreTag="div"
+          customStyle={{
+            background: 'var(--code-block-background, #282c34)',
+            margin: 0,
+            width: '100%',
+            maxWidth: '100%',
+          }}
+          codeTagProps={{
+            style: {
+              whiteSpace: 'pre-wrap',
+              wordBreak: 'break-all',
+              overflowWrap: 'break-word',
+              fontFamily: 'var(--font-mono)',
+              fontSize: '14px',
+            },
+          }}
+          wrapLines={false}
+          renderer={() =>
+            codeParts.map((code, index) => (
+              <HighlightedCode key={index} language={language} code={code} />
+            ))
+          }
+        >
+          {/* HighlightedCode gets the code; passing it here would process all of it again. */}
+          {''}
+        </SyntaxHighlighter>
+      </div>
     </div>
   );
 });
@@ -366,9 +423,11 @@ const MarkdownContent = memo(function MarkdownContent({
         prose-ul:mt-0 prose-ul:mb-3 prose-ul:font-sans
         prose-li:m-0 prose-li:font-sans ${className}`}
     >
-      {blocks.map((block, index) => (
-        <MarkdownBlock key={index} content={block} />
-      ))}
+      <StreamingContext value={isStreaming}>
+        {blocks.map((block, index) => (
+          <MarkdownBlock key={index} content={block} />
+        ))}
+      </StreamingContext>
     </div>
   );
 });
